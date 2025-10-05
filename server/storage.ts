@@ -114,16 +114,49 @@ export class DatabaseStorage implements IStorage {
 
   async getEnergyOffers(limit = 50): Promise<EnergyOffer[]> {
     const offers = await db
-      .select()
+      .select({
+        id: energyOffers.id,
+        sellerId: energyOffers.sellerId,
+        energyAmount: energyOffers.energyAmount,
+        pricePerKwh: energyOffers.pricePerKwh,
+        energyType: energyOffers.energyType,
+        location: energyOffers.location,
+        isActive: energyOffers.isActive,
+        contractAddress: energyOffers.contractAddress,
+        transactionHash: energyOffers.transactionHash,
+        createdAt: energyOffers.createdAt,
+      })
       .from(energyOffers)
-      .where(eq(energyOffers.isActive, true))
+      .innerJoin(users, eq(energyOffers.sellerId, users.id))
+      .where(and(
+        eq(energyOffers.isActive, true),
+        eq(users.userType, 'prosumer')
+      ))
       .orderBy(desc(energyOffers.createdAt))
       .limit(limit);
     return offers;
   }
 
   async getEnergyOffer(id: string): Promise<EnergyOffer | undefined> {
-    const [offer] = await db.select().from(energyOffers).where(eq(energyOffers.id, id));
+    const [offer] = await db
+      .select({
+        id: energyOffers.id,
+        sellerId: energyOffers.sellerId,
+        energyAmount: energyOffers.energyAmount,
+        pricePerKwh: energyOffers.pricePerKwh,
+        energyType: energyOffers.energyType,
+        location: energyOffers.location,
+        isActive: energyOffers.isActive,
+        contractAddress: energyOffers.contractAddress,
+        transactionHash: energyOffers.transactionHash,
+        createdAt: energyOffers.createdAt,
+      })
+      .from(energyOffers)
+      .innerJoin(users, eq(energyOffers.sellerId, users.id))
+      .where(and(
+        eq(energyOffers.id, id),
+        eq(users.userType, 'prosumer')
+      ));
     return offer || undefined;
   }
 

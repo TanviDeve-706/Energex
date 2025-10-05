@@ -181,6 +181,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/energy/offers", async (req, res) => {
     try {
       const offerData = insertEnergyOfferSchema.parse(req.body);
+      
+      const seller = await storage.getUser(offerData.sellerId);
+      if (!seller) {
+        return res.status(404).json({ message: "Seller not found" });
+      }
+      
+      if (seller.userType !== 'prosumer') {
+        return res.status(403).json({ message: "Only prosumers can create energy offers" });
+      }
+      
       const offer = await storage.createEnergyOffer(offerData);
       res.json({ offer });
     } catch (error) {
