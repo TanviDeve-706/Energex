@@ -3,14 +3,12 @@ import * as React from 'react';
 const { createContext, useContext, useState, useEffect } = React;
 type ReactNode = React.ReactNode;
 import { useToast } from '@/hooks/use-toast';
-import * as storage from '@/lib/localStorage';
 
 interface User {
   id: string;
   username: string;
   userType: 'prosumer' | 'consumer';
-  walletAddress: string;
-  ethBalance: string;
+  walletAddress: string | null;
 }
 
 interface AuthContextType {
@@ -34,10 +32,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const isAuthenticated = !!user;
 
   useEffect(() => {
-    // Check for existing session on mount
-    const currentUser = storage.getCurrentUser();
-    if (currentUser) {
-      setUser(currentUser as User);
+    const storedUser = localStorage.getItem('energy-trading-user');
+    if (storedUser) {
+      setUser(JSON.parse(storedUser));
     }
     setIsLoading(false);
   }, []);
@@ -45,17 +42,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = async (username: string, password: string) => {
     setIsLoading(true);
     try {
-      const foundUser = storage.getUserByUsername(username);
-      
-      if (!foundUser || foundUser.password !== password) {
-        throw new Error('Invalid username or password');
+      const response = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password }),
+      });
+
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.message || 'Login failed');
       }
-      
-      const { password: _, ...userWithoutPassword } = foundUser;
-      const userData = userWithoutPassword as User;
+
+      const data = await response.json();
+      const userData = data.user;
       
       setUser(userData);
-      storage.setCurrentUser(foundUser);
+      localStorage.setItem('energy-trading-user', JSON.stringify(userData));
       
       toast({
         title: "Login Successful",
@@ -76,17 +78,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const register = async (username: string, password: string, userType: 'prosumer' | 'consumer') => {
     setIsLoading(true);
     try {
-      const newUser = storage.createUser(username, password, userType);
-      
-      const { password: _, ...userWithoutPassword } = newUser;
-      const userData = userWithoutPassword as User;
+      const response = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password, userType }),
+      });
+
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.message || 'Registration failed');
+      }
+
+      const data = await response.json();
+      const userData = data.user;
       
       setUser(userData);
-      storage.setCurrentUser(newUser);
+      localStorage.setItem('energy-trading-user', JSON.stringify(userData));
       
       toast({
         title: "Registration Successful",
-        description: `Welcome to EnergyTrade, ${userData.username}! Your wallet address has been generated.`,
+        description: `Welcome to EnergyTrade, ${userData.username}!`,
       });
     } catch (error: any) {
       toast({
@@ -106,12 +117,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     try {
-      const updatedUser = storage.connectMetaMaskWallet(user.id, walletAddress);
-      const { password: _, ...userWithoutPassword } = updatedUser;
-      const userData = userWithoutPassword as User;
+      const response = await fetch('/api/wallet/connect', {
+        method: 'POST',
+        headers: { 
+          'Content-Type': 'application/json',
+          'user-id': user.id 
+        },
+        body: JSON.stringify({ walletAddress }),
+      });
+
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.message || 'Failed to connect wallet');
+      }
+
+      const data = await response.json();
+      const userData = data.user;
       
       setUser(userData);
-      storage.setCurrentUser(updatedUser);
+      localStorage.setItem('energy-trading-user', JSON.stringify(userData));
       
       toast({
         title: "MetaMask Connected",
@@ -129,22 +153,41 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = () => {
     setUser(null);
-    storage.clearCurrentUser();
+    localStorage.removeItem('energy-trading-user');
     toast({
       title: "Logged Out",
       description: "You have been successfully logged out.",
     });
   };
 
-  const updateUserType = (userType: 'prosumer' | 'consumer') => {
+  const updateUserType = async (userType: 'prosumer' | 'consumer') => {
     if (!user) return;
     
-    const updatedUser = storage.updateUser(user.id, { userType });
-    const { password: _, ...userWithoutPassword } = updatedUser;
-    const userData = userWithoutPassword as User;
-    
-    setUser(userData);
-    storage.setCurrentUser(updatedUser);
+    try {
+      const response = await fetch(`/api/users/${user.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userType }),
+      });
+
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.message || 'Failed to update user type');
+      }
+
+      const data = await response.json();
+      const userData = data.user;
+      
+      setUser(userData);
+      localStorage.setItem('energy-trading-user', JSON.stringify(userData));
+    } catch (error: any) {
+      toast({
+        title: "Update Failed",
+        description: error.message || "Failed to update user type",
+        variant: "destructive",
+      });
+      throw error;
+    }
   };
 
   return (
