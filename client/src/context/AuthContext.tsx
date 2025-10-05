@@ -34,7 +34,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const storedUser = localStorage.getItem('energy-trading-user');
     if (storedUser) {
-      setUser(JSON.parse(storedUser));
+      try {
+        const parsedUser = JSON.parse(storedUser);
+        if (parsedUser.id && parsedUser.id.includes('-') && parsedUser.id.length > 20) {
+          localStorage.removeItem('energy-trading-user');
+          localStorage.removeItem('energy-trading-users');
+          localStorage.removeItem('energy-trading-current-user');
+          setUser(null);
+        } else {
+          setUser(parsedUser);
+        }
+      } catch {
+        localStorage.removeItem('energy-trading-user');
+        setUser(null);
+      }
     }
     setIsLoading(false);
   }, []);
